@@ -25,7 +25,7 @@ env:
 # secret or reference it outside build_signed.
 jobs:
   build_unsigned:
-    name: Build image (unsigned, Fedora ${{ matrix.version }})
+    name: Build image (unsigned)
     if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     strategy:
@@ -143,7 +143,7 @@ jobs:
           key: base-digest-${{ env.FEDORA_VERSION }}-${{ steps.base-digest.outputs.safe }}
 
   build_signed:
-    name: Build, push and sign image (Fedora ${{ matrix.version }})
+    name: Build, push and sign image
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: signing

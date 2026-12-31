@@ -124,6 +124,29 @@ dnf clean all
 sed -i 's/Fedora Linux/PrOS/g; s/IoT Edition/PrOS/g; s/Fedora IoT/PrOS/g' /usr/lib/os-release
 grep -q 'PrOS' /usr/lib/os-release
 
+### /usr/local symlink (ostree layout, diverging from IoT base)
+#
+# Fedora IoT follows bootc guidance: /usr/local is a real
+# directory in the deployment, writable at build time and
+# immutable at runtime. Kinoite/BrOS keep the legacy ostree
+# layout: /usr/local -> ../var/usrlocal, so runtime-installed
+# binaries persist in /var and are reachable on PATH.
+# bootc-filesystem(7) allows the symlink for images not
+# intended to be derived from; PrOS is a leaf image, and
+# deployment binaries (musecutor) live in /var/usrlocal/bin.
+# Without this, switching potato to PrOS 45 left the executor
+# unit pointing at a nonexistent /usr/local/bin path
+# (2027-01-01). Fail the build if a package ever ships real
+# content in /usr/local, instead of silently discarding it.
+if [ -n "$(find /usr/local -type f -print -quit)" ]; then
+    echo "error: /usr/local contains files; refusing to replace it with a symlink" >&2
+    find /usr/local -type f >&2
+    exit 1
+fi
+# shellcheck disable=SC2114 # deleting the empty skeleton is the point; guard above
+rm -rf /usr/local
+ln -s ../var/usrlocal /usr/local
+
 ### Regenerate the initramfs
 
 # Nothing else in this build guarantees a fresh initramfs: there is

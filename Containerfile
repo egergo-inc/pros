@@ -1,0 +1,18 @@
+# PrOS: Fedora IoT bootc image for a home server.
+# Build scripts are bind-mounted from a scratch stage so they are
+# not copied into the final image.
+ARG BASE_IMAGE=quay.io/fedora/fedora-iot:44
+
+FROM scratch AS ctx
+COPY build_files /
+COPY system_files /system_files
+
+FROM ${BASE_IMAGE}
+
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=cache,dst=/var/cache \
+    --mount=type=cache,dst=/var/log \
+    --mount=type=tmpfs,dst=/tmp \
+    /ctx/build.sh
+
+RUN bootc container lint

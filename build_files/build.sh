@@ -20,6 +20,7 @@ dnf install -y --setopt=tsflags=nodocs \
     cockpit-selinux \
     cockpit-storaged \
     cockpit-system \
+    cockpit-ws \
     distrobox \
     docker-compose \
     libva-intel-media-driver \

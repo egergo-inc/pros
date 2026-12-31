@@ -1,0 +1,5 @@
+# Bootc Image Builder config for `just build-qcow2` / `build-raw`.
+# No user is created here on purpose: PrOS machines get their
+# accounts from deployment, not from the image. For a throwaway
+# boot test, add a [[customizations.user]] section locally --
+# do not commit credentials.

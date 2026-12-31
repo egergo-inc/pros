@@ -124,8 +124,8 @@ sed -i 's/Fedora IoT/PrOS/g; s/Fedora Linux/PrOS/g' /usr/lib/os-release || true
 # The partial dnf transactions above can leave zstd binary and
 # libzstd at different versions, which dracut's compression
 # then refuses ("incorrect library version"). Align them.
-dnf install -y zstd
-dracut --reproducible --no-hostonly --add 'ostree' -vf "/usr/lib/modules/${KERNEL}/initramfs.img" "${KERNEL}"
+dnf upgrade -y zstd libzstd || true
+dracut --reproducible --compress gzip --no-hostonly --add 'ostree' -vf "/usr/lib/modules/${KERNEL}/initramfs.img" "${KERNEL}"
 
 # Remove build-state files that differ on every build and would
 # invalidate layers containing them.

@@ -121,6 +121,10 @@ sed -i 's/Fedora IoT/PrOS/g; s/Fedora Linux/PrOS/g' /usr/lib/os-release || true
 # initramfs, and a bare dracut run omits the opt-in ostree module,
 # producing an initramfs that cannot assemble the deployment
 # root. Mirror Fedora's own recorded arguments.
+# The partial dnf transactions above can leave zstd binary and
+# libzstd at different versions, which dracut's compression
+# then refuses ("incorrect library version"). Align them.
+dnf install -y zstd
 dracut --reproducible --no-hostonly --add 'ostree' -vf "/usr/lib/modules/${KERNEL}/initramfs.img" "${KERNEL}"
 
 # Remove build-state files that differ on every build and would

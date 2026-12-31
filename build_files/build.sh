@@ -68,7 +68,11 @@ if [[ -n "${OLD_KERNEL_PKGS}" ]]; then
   dnf remove -y ${OLD_KERNEL_PKGS}
 fi
 
-akmods --force --kernels "${KERNEL}"
+if ! akmods --force --kernels "${KERNEL}"; then
+  echo "akmods build failed; failed logs:" >&2
+  cat /var/cache/akmods/*/*.failed.log >&2 || true
+  exit 1
+fi
 
 # Fail the build if the module did not actually get built for the
 # shipped kernel; a silently wifi-less server image is worse than

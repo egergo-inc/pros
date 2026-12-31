@@ -1,0 +1,2 @@
+# Bootc Image Builder config for `just build-iso`.
+# See disk.toml: no user is created here on purpose.

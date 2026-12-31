@@ -1,7 +1,4 @@
-REPLACE-ME: this is not a key. The cosign public key matching
-the SIGNING_SECRET environment secret must be committed here
-(PEM, "-----BEGIN PUBLIC KEY-----") before this image is
-switched to: policy.json requires sigstoreSigned for
-ghcr.io/egergo-inc/pros with this key, so with the placeholder
-in place verification fails closed and pulls of PrOS itself
-are refused.
+-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHWS316VWEliBYNpZqhJ7oUn1Ff2B
+jUlEWIcYRP+hjg6qfr3BzEM01od5jR5PcNjSIjo0B1aKT3jRzFWDYVF+7g==
+-----END PUBLIC KEY-----

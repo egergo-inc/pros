@@ -22,7 +22,7 @@ dnf install -y --setopt=tsflags=nodocs \
     cockpit-system \
     distrobox \
     docker-compose \
-    intel-media-driver \
+    libva-intel-media-driver \
     ncdu \
     nfs-utils \
     restic \

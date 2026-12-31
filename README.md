@@ -37,7 +37,7 @@ On top of Fedora IoT 44:
 - Cockpit (`cockpit-system`, `-podman`, `-networkmanager`,
   `-storaged`, `-selinux`), socket-activated
 - `wireguard-tools`, `nfs-utils`, `bindfs`
-- `intel-media-driver` (QuickSync), `restic`, `rsync`,
+- `libva-intel-media-driver` (QuickSync), `restic`, `rsync`,
   `smartmontools`, `tcpdump`, `strace`, `ncdu`, `zsh`
 - Automatic updates staged, never auto-applied
   (`AutomaticUpdatePolicy=stage` + the automatic timer)

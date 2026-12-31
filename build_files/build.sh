@@ -52,12 +52,32 @@ systemctl enable cockpit.socket
 # which pulls the newest kernel pair from updates; build for
 # whatever kernel we end up shipping), purge the previous kernel
 # so the image ships exactly one, build, then drop the toolchain.
-dnf install -y --setopt=tsflags=noscripts \
+# NOTE: not via akmods/Copr right now. The egergo/mine Copr
+# package is built from egergo/aic8800d80 (last pushed
+# 2026-04-25), whose source no longer compiles against kernel
+# 7.2: cfg80211 ops changed net_device -> wireless_dev and
+# strncpy lost its transitive <linux/string.h> include
+# (verified in CI). Upstream shenmintao/aic8800d80 has adapted
+# (wireless_dev throughout), so build the module directly from
+# a pinned upstream tarball until the fork/Copr is synced;
+# then this block can go back to the akmods pattern BrOS uses.
+# The userland package (firmware, udev rules, modeswitch) still
+# comes from Copr; only the kernel module is built here.
+# aic8800d80 requires aic8800d80-kmod, whose akmod package we
+# deliberately do not want; install userland with weak deps off
+# and the kmod requirement ignored via --setopt.
+dnf install -y --setopt=tsflags=noscripts --setopt=install_weak_deps=False \
     akmods \
-    kmodtool \
     gcc \
     make \
-    aic8800d80
+    aic8800d80 || true
+# The line above fails dependency resolution if the kmod
+# requirement cannot be met without the akmod package; fall
+# back to installing the akmod package too (its source is
+# simply unused) so userland lands either way.
+rpm -q aic8800d80 >/dev/null 2>&1 || dnf install -y --setopt=tsflags=noscripts aic8800d80
+# akmods' kernel-devel-matched dependency pulled the newest
+# kernel pair; KERNEL below is that kernel.
 
 # shellcheck disable=SC2012 # kernel dir names are version strings
 KERNEL="$(ls -1 /usr/lib/modules | sort -V | tail -1)"
@@ -68,22 +88,26 @@ if [[ -n "${OLD_KERNEL_PKGS}" ]]; then
   dnf remove -y ${OLD_KERNEL_PKGS}
 fi
 
-# akmods exits 0 even when a kmod fails to build, so the module
-# existence check below is the real gate; dump its failed log.
-# TEMPORARY until Copr aic8800d80 is fixed: the driver source
-# (Apr 2026) uses strncpy without including <linux/string.h>;
-# kernel 7.2/GCC 16 make implicit declarations a hard error.
-# Downgrade that one diagnostic so the module builds; remove
-# once the Copr package carries the include fix.
-export KCFLAGS="-Wno-error=implicit-function-declaration"
-akmods --force --kernels "${KERNEL}" || true
+AIC_COMMIT=0653fa13
+AIC_SHA256=b8561ec3a279525a109ddcf16373e9379acc5acbdc71a2706ac428900a6b1056
+curl -fsSL -o /tmp/aic8800d80.tar.gz \
+  "https://codeload.github.com/shenmintao/aic8800d80/tar.gz/${AIC_COMMIT}"
+echo "${AIC_SHA256}  /tmp/aic8800d80.tar.gz" | sha256sum -c -
+mkdir -p /tmp/aic8800d80-src
+tar -xzf /tmp/aic8800d80.tar.gz -C /tmp/aic8800d80-src --strip-components=1
+make -C "/usr/lib/modules/${KERNEL}/build" \
+  M=/tmp/aic8800d80-src/drivers/aic8800 modules
+mkdir -p "/usr/lib/modules/${KERNEL}/extra/aic8800d80"
+find /tmp/aic8800d80-src/drivers/aic8800 -name '*.ko' \
+  -exec install -m 0644 {} "/usr/lib/modules/${KERNEL}/extra/aic8800d80/" \;
+depmod -a "${KERNEL}"
+rm -rf /tmp/aic8800d80-src /tmp/aic8800d80.tar.gz
 
-# Fail the build if the module did not actually get built for the
-# shipped kernel; a silently wifi-less server image is worse than
-# a red CI run.
+# Fail the build if the module did not actually get built for
+# the shipped kernel; a silently wifi-less server image is
+# worse than a red CI run.
 find "/usr/lib/modules/${KERNEL}" -name '*aic8800*' | grep -q . || {
-  echo "aic8800d80 module missing for kernel ${KERNEL}; akmods failed log:" >&2
-  cat /var/cache/akmods/*/*.failed.log >&2 || true
+  echo "aic8800d80 module missing for kernel ${KERNEL}" >&2
   exit 1
 }
 

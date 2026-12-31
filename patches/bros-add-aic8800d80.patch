@@ -1,0 +1,43 @@
+Add aic8800d80 to BrOS akmods build.
+
+BrOS build_files/build.sh already builds nct6687d and
+hid-tmff2 from egergo/mine Copr via akmods in-image. Add
+aic8800d80 to the same dnf install list so desktop machines
+with the USB dongle get the module built against the shipped
+kernel instead of layering it.
+
+Note: until the Copr package is fixed (see
+aic8800d80-string-include.patch), the module fails to compile
+against kernel 7.2 (strncpy implicit declaration). BrOS's
+akmods invocation does not check module existence, so the
+build would silently ship without the module; the check below
+makes it fail loudly, matching PrOS.
+
+Apply to egergo/bros master via PR; CI matrix 44/45 must pass.
+
+--- a/build_files/build.sh
++++ b/build_files/build.sh
+@@
+ dnf install -y --setopt=tsflags=noscripts \
+     akmods \
+     kmodtool \
+     gcc \
+     make \
+     nct6687d \
+-    hid-tmff2
++    hid-tmff2 \
++    aic8800d80
+
+ KERNEL="$(ls -1 /usr/lib/modules | sort -V | tail -1)"
+ ...
+-akmods --force --kernels "${KERNEL}"
++# akmods exits 0 even when a kmod fails to build; verify the
++# modules we care about actually exist for the shipped kernel.
++akmods --force --kernels "${KERNEL}" || true
++for mod in nct6687 hid-tmff2 aic8800; do
++  find "/usr/lib/modules/${KERNEL}" -name "*${mod}*" | grep -q . || {
++    echo "module ${mod} missing for kernel ${KERNEL}; akmods failed log:" >&2
++    cat /var/cache/akmods/*/*.failed.log >&2 || true
++    exit 1
++  }
++done

@@ -25,3 +25,13 @@ upstream 2026-12-29) while there.
  #include "rwnx_strs.h"
 +#include <linux/string.h>
  #include <linux/fs.h>
+
+UPDATE (verified in PrOS CI run 53003123538): the string.h
+include is only the first error. Kernel 7.2 also changed
+cfg80211 ops from net_device to wireless_dev, and the Apr 2026
+fork source fails with incompatible-pointer-type errors across
+rwnx_main.c. Upstream shenmintao/aic8800d80 main (0653fa13,
+2026-12-29) has adapted. The real fix is syncing
+egergo/aic8800d80 main + copr branch with upstream, not a
+one-line patch. PrOS meanwhile builds the module directly
+from the pinned upstream tarball.

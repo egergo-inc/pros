@@ -11,6 +11,10 @@ on:
     - cron: '17 */8 * * *'
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref || github.run_id }}
+  cancel-in-progress: true
+
 env:
   IMAGE_REGISTRY: ghcr.io/egergo-inc
 
@@ -35,11 +39,6 @@ jobs:
     env:
       FEDORA_VERSION: ${{ matrix.version }}
       BASE_IMAGE: quay.io/fedora/fedora-iot:${{ matrix.version }}
-    concurrency:
-      # Per-leg group: a shared group would let the 44 and 45
-      # matrix jobs cancel each other.
-      group: ${{ github.workflow }}-${{ github.ref || github.run_id }}-${{ matrix.version }}
-      cancel-in-progress: true
     permissions:
       contents: read
     steps:
@@ -54,12 +53,12 @@ jobs:
           curl -fsSL "https://github.com/casey/just/releases/download/${tag}/just-${tag}-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C "$HOME/.local/bin" just
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Check Just syntax and shell scripts
+      - name: Check Just Syntax
         run: |
           just check
           shellcheck build_files/build.sh
 
-      - name: Image name and tag
+      - name: Image Name
         run: |
           echo "IMAGE_NAME=$(just image_name)" >> "$GITHUB_ENV"
           echo "DEFAULT_TAG=${FEDORA_VERSION}" >> "$GITHUB_ENV"
@@ -92,8 +91,16 @@ jobs:
           fi
 
       - name: Pull base image (with retry)
-        # Quay's CDN has truncated base-image pulls mid-blob on
-        # BrOS builds; retry here where it is cheap.
+        # The base image download is the one flaky step in this workflow:
+        # Quay's CDN has truncated it mid-blob (unexpected EOF) on
+        # BrOS builds on 2026-11-09, 2026-11-17 and 2026-11-26,
+        # failing the whole leg before the build even started. Pull
+        # it here, where a retry loop is cheap; once the image is in
+        # local storage, `podman build --pull=newer` only compares
+        # digests and does not re-download the blobs. Plain
+        # `podman pull` in a loop is used instead of
+        # `podman pull --retry` because the loop works on every
+        # podman version.
         if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
         run: |
           set -euo pipefail
@@ -107,7 +114,7 @@ jobs:
           echo "Base image pull failed after 5 attempts"
           exit 1
 
-      - name: Build image
+      - name: Build Image
         if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
         run: just build "${IMAGE_NAME}" "${DEFAULT_TAG}"
 
@@ -115,14 +122,14 @@ jobs:
         if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
         run: just rechunk "${IMAGE_NAME}" "${DEFAULT_TAG}"
 
-      - name: Generate build tags
+      - name: Generate Build Tags
         id: gen-build-tags
         if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
         run: |
           alias_tags="$(just generate-build-tags "${IMAGE_NAME}" "${DEFAULT_TAG}")"
           echo "alias_tags=${alias_tags}" >> "$GITHUB_OUTPUT"
 
-      - name: Tag image
+      - name: Tag Image
         if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
         env:
           ALIAS_TAGS: ${{ steps.gen-build-tags.outputs.alias_tags }}
@@ -154,15 +161,9 @@ jobs:
     env:
       FEDORA_VERSION: ${{ matrix.version }}
       BASE_IMAGE: quay.io/fedora/fedora-iot:${{ matrix.version }}
-    concurrency:
-      # Per-leg group: a shared group would let the 44 and 45
-      # matrix jobs cancel each other.
-      group: ${{ github.workflow }}-${{ github.ref || github.run_id }}-${{ matrix.version }}
-      cancel-in-progress: true
     permissions:
       contents: read
       packages: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -183,12 +184,12 @@ jobs:
           curl -fsSL "https://github.com/casey/just/releases/download/${tag}/just-${tag}-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C "$HOME/.local/bin" just
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Check Just syntax and shell scripts
+      - name: Check Just Syntax
         run: |
           just check
           shellcheck build_files/build.sh
 
-      - name: Image name and tag
+      - name: Image Name
         run: |
           echo "IMAGE_NAME=$(just image_name)" >> "$GITHUB_ENV"
           echo "DEFAULT_TAG=${FEDORA_VERSION}" >> "$GITHUB_ENV"
@@ -221,8 +222,16 @@ jobs:
           fi
 
       - name: Pull base image (with retry)
-        # Quay's CDN has truncated base-image pulls mid-blob on
-        # BrOS builds; retry here where it is cheap.
+        # The base image download is the one flaky step in this workflow:
+        # Quay's CDN has truncated it mid-blob (unexpected EOF) on
+        # BrOS builds on 2026-11-09, 2026-11-17 and 2026-11-26,
+        # failing the whole leg before the build even started. Pull
+        # it here, where a retry loop is cheap; once the image is in
+        # local storage, `podman build --pull=newer` only compares
+        # digests and does not re-download the blobs. Plain
+        # `podman pull` in a loop is used instead of
+        # `podman pull --retry` because the loop works on every
+        # podman version.
         if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
         run: |
           set -euo pipefail
@@ -236,7 +245,7 @@ jobs:
           echo "Base image pull failed after 5 attempts"
           exit 1
 
-      - name: Build image
+      - name: Build Image
         if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
         run: just build "${IMAGE_NAME}" "${DEFAULT_TAG}"
 
@@ -244,14 +253,14 @@ jobs:
         if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
         run: just rechunk "${IMAGE_NAME}" "${DEFAULT_TAG}"
 
-      - name: Generate build tags
+      - name: Generate Build Tags
         id: gen-build-tags
         if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
         run: |
           alias_tags="$(just generate-build-tags "${IMAGE_NAME}" "${DEFAULT_TAG}")"
           echo "alias_tags=${alias_tags}" >> "$GITHUB_OUTPUT"
 
-      - name: Tag image
+      - name: Tag Image
         if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
         env:
           ALIAS_TAGS: ${{ steps.gen-build-tags.outputs.alias_tags }}

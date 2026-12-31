@@ -1,5 +1,6 @@
-*_build*
-output/
-previous.manifest.json
-changelog.md
-output.env
+cosign.key
+_build_*
+output
+_build-*/**
+*_chunkah_*
+*_rpm-ostree_*

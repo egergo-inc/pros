@@ -11,21 +11,25 @@ on:
     - cron: '17 */8 * * *'
   workflow_dispatch:
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref || github.run_id }}
-  cancel-in-progress: true
-
 env:
-  # Single Fedora version for now: the server tracks one release
-  # and rebases deliberately, unlike BrOS's desktop 44/45 matrix.
-  FEDORA_VERSION: '44'
-  BASE_IMAGE: quay.io/fedora/fedora-iot:44
   IMAGE_REGISTRY: ghcr.io/egergo-inc
 
 jobs:
   build_push:
-    name: Build and push image
+    name: Build and push image (Fedora ${{ matrix.version }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [44, 45]
+    env:
+      FEDORA_VERSION: ${{ matrix.version }}
+      BASE_IMAGE: quay.io/fedora/fedora-iot:${{ matrix.version }}
+    concurrency:
+      # Per-leg group: a shared group would let the 44 and 45
+      # matrix jobs cancel each other.
+      group: ${{ github.workflow }}-${{ github.ref || github.run_id }}-${{ matrix.version }}
+      cancel-in-progress: true
     permissions:
       contents: read
       packages: write

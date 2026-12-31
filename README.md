@@ -6,8 +6,8 @@ image for a home server, derived from
 everything desktop-shaped removed and the server package set
 baked in.
 
-Image: `ghcr.io/egergo-inc/pros:44`
-Base: `quay.io/fedora/fedora-iot:44`
+Images: `ghcr.io/egergo-inc/pros:44` and `ghcr.io/egergo-inc/pros:45`
+Bases: `quay.io/fedora/fedora-iot:44` / `:45` (CI matrix, like BrOS)
 
 ## Why
 
@@ -26,7 +26,7 @@ are atomic image swaps with rollback.
 
 ## What's in the image
 
-On top of Fedora IoT 44:
+On top of Fedora IoT 44/45:
 
 - `aic8800d80` wifi driver, built in-image via akmods from
   the `egergo/mine` Copr (build fails if the module is
@@ -37,6 +37,10 @@ On top of Fedora IoT 44:
 - Cockpit (`cockpit-system`, `-podman`, `-networkmanager`,
   `-storaged`, `-selinux`), socket-activated
 - `wireguard-tools`, `nfs-utils`, `bindfs`
+- `tailscale` (Fedora package, `tailscaled` enabled; join
+  once with `sudo tailscale up`), `age`, and `sops`
+  (official upstream RPM, pinned by version + sha256 —
+  Fedora does not package it)
 - `libva-intel-media-driver` (QuickSync), `restic`, `rsync`,
   `smartmontools`, `tcpdump`, `strace`, `ncdu`, `zsh`
 - Automatic updates staged, never auto-applied
@@ -49,14 +53,15 @@ onto the machine, not baked into its OS.
 ## Build
 
 ```sh
-just build        # podman build, tags pros:44
+just build        # podman build, tags pros:44 (local default)
 just rechunk      # chunkah rechunk for smaller updates
 just lint         # shellcheck
 ```
 
-CI builds on push/PR, and on a schedule when the Fedora IoT
-base image digest moves. Pushes to `main` publish
-`ghcr.io/egergo-inc/pros` with date/sha alias tags.
+CI builds both Fedora legs on push/PR, and on a schedule
+when a Fedora IoT base image digest moves. Pushes to `main`
+publish `ghcr.io/egergo-inc/pros:44` and `:45` with date/sha
+alias tags; PR builds never push. Changes land via PR.
 
 Images are currently **unsigned**. Signing needs a dedicated
 cosign keypair (private key as the `SIGNING_SECRET` repo

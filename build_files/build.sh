@@ -70,6 +70,12 @@ fi
 
 # akmods exits 0 even when a kmod fails to build, so the module
 # existence check below is the real gate; dump its failed log.
+# TEMPORARY until Copr aic8800d80 is fixed: the driver source
+# (Apr 2026) uses strncpy without including <linux/string.h>;
+# kernel 7.2/GCC 16 make implicit declarations a hard error.
+# Downgrade that one diagnostic so the module builds; remove
+# once the Copr package carries the include fix.
+export KCFLAGS="-Wno-error=implicit-function-declaration"
 akmods --force --kernels "${KERNEL}" || true
 
 # Fail the build if the module did not actually get built for the

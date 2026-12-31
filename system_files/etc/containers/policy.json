@@ -1,0 +1,14 @@
+{
+  "default": [{"type": "insecureAcceptAnything"}],
+  "transports": {
+    "docker": {
+      "ghcr.io/egergo-inc/pros": [
+        {
+          "type": "sigstoreSigned",
+          "keyPath": "/etc/pki/containers/ghcr.io-egergo-inc-pros.pub",
+          "signedIdentity": {"type": "matchRepository"}
+        }
+      ]
+    }
+  }
+}

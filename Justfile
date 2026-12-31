@@ -27,7 +27,7 @@ build $target_image=image_name $tag=default_tag:
         GIT_SHA=$(git rev-parse --short HEAD)
         LABELS+=("org.opencontainers.image.source=https://github.com/{{ repo_organization }}/PrOS/blob/${GIT_SHA}/Containerfile")
         LABELS+=("org.opencontainers.image.url=https://github.com/{{ repo_organization }}/PrOS/tree/${GIT_SHA}")
-        LABELS+=("org.opencontainers.image.version={{ default_tag }}.$(date +%Y%m%d)-${GIT_SHA}")
+        LABELS+=("org.opencontainers.image.version={{ tag }}.$(date +%Y%m%d)-${GIT_SHA}")
     fi
     LABELS+=("org.opencontainers.image.created=$(date -u +%Y\-%m\-%d\T%H\:%M\:%S\Z)")
     LABELS+=("org.opencontainers.image.description={{ image_desc }}")

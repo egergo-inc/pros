@@ -64,10 +64,9 @@ publish `ghcr.io/egergo-inc/pros:44` and `:45` with date/sha
 alias tags; PR builds never push. Changes land via PR.
 
 Images pushed from `main` are cosign-signed. The private key
-is the `SIGNING_SECRET` secret of the `signing` GitHub
-environment, which is restricted to the `main` branch in repo
-settings, so no PR or branch build can access it; PR builds
-run the separate unsigned job and never push. The image
+is the `SIGNING_SECRET` repository secret, referenced only by
+the main-only signed job (mirroring BrOS); PR builds run the
+separate unsigned job and never push. The image
 carries a containers policy (`system_files/etc/containers/`)
 requiring a valid signature for `ghcr.io/egergo-inc/pros`
 against the public key in

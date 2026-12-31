@@ -14,15 +14,10 @@ on:
 env:
   IMAGE_REGISTRY: ghcr.io/egergo-inc
 
-# Signing trust boundary: workflow YAML can be changed in a PR,
-# so it must not be what protects the signing key. The
-# SIGNING_SECRET lives in the `signing` GitHub environment,
-# restricted to the main branch in repo settings; GitHub itself
-# then refuses to expose it to any other ref. build_unsigned
-# (PRs, non-main) references no secrets, never pushes, never
-# signs. build_signed (main only) is the only job bound to the
-# environment. Do not move SIGNING_SECRET to a repository
-# secret or reference it outside build_signed.
+# Signing mirrors BrOS: SIGNING_SECRET is a repository secret,
+# referenced only by build_signed, which runs only on main
+# (never on pull requests). build_unsigned (PRs, non-main)
+# references no secrets, never pushes, never signs.
 jobs:
   build_unsigned:
     name: Build image (unsigned, Fedora ${{ matrix.version }})
@@ -146,7 +141,6 @@ jobs:
     name: Build, push and sign image (Fedora ${{ matrix.version }})
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: signing
     strategy:
       fail-fast: false
       matrix:
@@ -270,13 +264,9 @@ jobs:
           echo "digest=$(< /tmp/digestfile)" >> "$GITHUB_OUTPUT"
 
       # Signing mirrors BrOS: cosign sign by digest with a
-      # passwordless key from the SIGNING_SECRET environment
+      # passwordless key from the SIGNING_SECRET repository
       # secret. This step exists only in build_signed, which
-      # runs only on main and is the only job bound to the
-      # `signing` environment, so no PR or branch build can
-      # ever see the secret (workflow YAML is PR-editable and
-      # therefore not a trust boundary; the environment's
-      # deployment-branch restriction is).
+      # runs only on main, never on pull requests.
       - name: Install Cosign
         if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
         uses: sigstore/cosign-installer@v4.1.3

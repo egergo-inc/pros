@@ -1,0 +1,3 @@
+docker:
+  ghcr.io/egergo-inc/pros:
+    use-sigstore-attachments: true

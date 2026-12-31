@@ -63,10 +63,15 @@ when a Fedora IoT base image digest moves. Pushes to `main`
 publish `ghcr.io/egergo-inc/pros:44` and `:45` with date/sha
 alias tags; PR builds never push. Changes land via PR.
 
-Images are currently **unsigned**. Signing needs a dedicated
-cosign keypair (private key as the `SIGNING_SECRET` repo
-secret, public key + containers policy in `system_files/`);
-see the note in `.github/workflows/build.yml`.
+Images pushed from `main` are cosign-signed. The private key
+is the `SIGNING_SECRET` secret of the `signing` GitHub
+environment, which is restricted to the `main` branch in repo
+settings, so no PR or branch build can access it; PR builds
+run the separate unsigned job and never push. The image
+carries a containers policy (`system_files/etc/containers/`)
+requiring a valid signature for `ghcr.io/egergo-inc/pros`
+against the public key in
+`system_files/etc/pki/containers/ghcr.io-egergo-inc-pros.pub`.
 
 ## Switching a machine to PrOS
 

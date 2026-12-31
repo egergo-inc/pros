@@ -14,10 +14,139 @@ on:
 env:
   IMAGE_REGISTRY: ghcr.io/egergo-inc
 
+# Signing trust boundary: workflow YAML can be changed in a PR,
+# so it must not be what protects the signing key. The
+# SIGNING_SECRET lives in the `signing` GitHub environment,
+# restricted to the main branch in repo settings; GitHub itself
+# then refuses to expose it to any other ref. build_unsigned
+# (PRs, non-main) references no secrets, never pushes, never
+# signs. build_signed (main only) is the only job bound to the
+# environment. Do not move SIGNING_SECRET to a repository
+# secret or reference it outside build_signed.
 jobs:
-  build_push:
-    name: Build and push image (Fedora ${{ matrix.version }})
+  build_unsigned:
+    name: Build image (unsigned, Fedora ${{ matrix.version }})
+    if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [44, 45]
+    env:
+      FEDORA_VERSION: ${{ matrix.version }}
+      BASE_IMAGE: quay.io/fedora/fedora-iot:${{ matrix.version }}
+    concurrency:
+      # Per-leg group: a shared group would let the 44 and 45
+      # matrix jobs cancel each other.
+      group: ${{ github.workflow }}-${{ github.ref || github.run_id }}-${{ matrix.version }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install just
+        run: |
+          set -euo pipefail
+          tag="$(curl -fsSIL -o /dev/null -w '%{url_effective}' https://github.com/casey/just/releases/latest | sed 's|.*/||')"
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/casey/just/releases/download/${tag}/just-${tag}-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C "$HOME/.local/bin" just
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Check Just syntax and shell scripts
+        run: |
+          just check
+          shellcheck build_files/build.sh
+
+      - name: Image name and tag
+        run: |
+          echo "IMAGE_NAME=$(just image_name)" >> "$GITHUB_ENV"
+          echo "DEFAULT_TAG=${FEDORA_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Get current base image digest
+        id: base-digest
+        run: |
+          DIGEST="$(docker buildx imagetools inspect "$BASE_IMAGE" --format '{{.Manifest.Digest}}')"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "safe=${DIGEST//:/_}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore last known base image digest
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: /tmp/base-digest
+          key: base-digest-${{ env.FEDORA_VERSION }}-${{ steps.base-digest.outputs.safe }}
+          restore-keys: |
+            base-digest-${{ env.FEDORA_VERSION }}-
+
+      - name: Check if base image changed
+        id: check
+        run: |
+          if [ -f /tmp/base-digest/digest ] && [ "$(cat /tmp/base-digest/digest)" = "${{ steps.base-digest.outputs.digest }}" ]; then
+            echo "Base image unchanged, skipping build"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Base image changed"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Pull base image (with retry)
+        # Quay's CDN has truncated base-image pulls mid-blob on
+        # BrOS builds; retry here where it is cheap.
+        if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5; do
+            if podman pull "$BASE_IMAGE"; then
+              exit 0
+            fi
+            echo "Base image pull attempt ${attempt} failed"
+            sleep $((attempt * 15))
+          done
+          echo "Base image pull failed after 5 attempts"
+          exit 1
+
+      - name: Build image
+        if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
+        run: just build "${IMAGE_NAME}" "${DEFAULT_TAG}"
+
+      - name: Rechunk with Chunkah
+        if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
+        run: just rechunk "${IMAGE_NAME}" "${DEFAULT_TAG}"
+
+      - name: Generate build tags
+        id: gen-build-tags
+        if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
+        run: |
+          alias_tags="$(just generate-build-tags "${IMAGE_NAME}" "${DEFAULT_TAG}")"
+          echo "alias_tags=${alias_tags}" >> "$GITHUB_OUTPUT"
+
+      - name: Tag image
+        if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
+        env:
+          ALIAS_TAGS: ${{ steps.gen-build-tags.outputs.alias_tags }}
+        run: just tag-images "${IMAGE_NAME}" "${DEFAULT_TAG}" "${ALIAS_TAGS}"
+
+      - name: Record base image digest
+        if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
+        run: |
+          mkdir -p /tmp/base-digest
+          echo "${{ steps.base-digest.outputs.digest }}" > /tmp/base-digest/digest
+
+      - name: Save base image digest
+        if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: /tmp/base-digest
+          key: base-digest-${{ env.FEDORA_VERSION }}-${{ steps.base-digest.outputs.safe }}
+
+  build_signed:
+    name: Build, push and sign image (Fedora ${{ matrix.version }})
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: signing
     strategy:
       fail-fast: false
       matrix:
@@ -140,13 +269,26 @@ jobs:
           done
           echo "digest=$(< /tmp/digestfile)" >> "$GITHUB_OUTPUT"
 
-      # Signing is deliberately not wired up yet: PrOS needs its
-      # own cosign keypair, with the private key stored as the
-      # SIGNING_SECRET repository secret and the public key
-      # committed under system_files/etc/pki/containers/ together
-      # with a containers policy requiring it. Until then images
-      # are unsigned; do not point a production host at them
-      # without accepting that.
+      # Signing mirrors BrOS: cosign sign by digest with a
+      # passwordless key from the SIGNING_SECRET environment
+      # secret. This step exists only in build_signed, which
+      # runs only on main and is the only job bound to the
+      # `signing` environment, so no PR or branch build can
+      # ever see the secret (workflow YAML is PR-editable and
+      # therefore not a trust boundary; the environment's
+      # deployment-branch restriction is).
+      - name: Install Cosign
+        if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
+        uses: sigstore/cosign-installer@v4.1.3
+
+      - name: Sign container image
+        if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
+        env:
+          COSIGN_EXPERIMENTAL: false
+          COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
+          DIGEST: ${{ steps.push-image.outputs.digest }}
+        run: |
+          cosign sign -y --new-bundle-format=false --use-signing-config=false --key env://COSIGN_PRIVATE_KEY ${IMAGE_REGISTRY}/${IMAGE_NAME}@${DIGEST}
 
       - name: Record base image digest
         if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')

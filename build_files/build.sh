@@ -46,6 +46,13 @@ dnf install -y --setopt=tsflags=nodocs \
 # Tailscale repo like BrOS carries.
 systemctl enable cockpit.socket tailscaled
 
+# The tailnet firewalld zone (system_files/etc/firewalld/zones/
+# tailnet.xml, copied to / at the top of this script, same file
+# BrOS ships) binds tailscale0 to a DROP zone: enabling
+# tailscaled must not make every listening service reachable
+# from the whole tailnet. Services that should be reachable
+# over the tailnet get an explicit rule in that zone.
+
 ### sops
 # Fedora does not package sops, so install the official
 # upstream RPM, pinned by version and sha256 (digest from the
@@ -109,18 +116,55 @@ find "/usr/lib/modules/${KERNEL}" -name '*aic8800*.ko*'
 dnf remove -y "kernel-devel-${KERNEL}" gcc make
 dnf clean all
 
-sed -i 's/Fedora IoT/PrOS/g; s/Fedora Linux/PrOS/g' /usr/lib/os-release || true
+# Brand the image in os-release, like BrOS does for Kinoite.
+# Fedora IoT's os-release names the product "Fedora Linux" with
+# an IoT variant; replace both, then verify the replacement
+# actually happened instead of silently shipping a Fedora-
+# branded image if upstream renames things.
+sed -i 's/Fedora Linux/PrOS/g; s/IoT Edition/PrOS/g; s/Fedora IoT/PrOS/g' /usr/lib/os-release
+grep -q 'PrOS' /usr/lib/os-release
 
 ### Regenerate the initramfs
-# Same reasoning as BrOS PR #24: nothing else guarantees a fresh
-# initramfs, and a bare dracut run omits the opt-in ostree module,
-# producing an initramfs that cannot assemble the deployment
-# root. Mirror Fedora's own recorded arguments.
-# The partial dnf transactions above can leave zstd binary and
-# libzstd at different versions, which dracut's compression
-# then refuses ("incorrect library version"). Align them.
-dnf upgrade -y zstd libzstd || true
-dracut --reproducible --compress gzip --no-hostonly --add 'ostree' -vf "/usr/lib/modules/${KERNEL}/initramfs.img" "${KERNEL}"
+
+# Nothing else in this build guarantees a fresh initramfs: there is
+# no dracut step in the Containerfile or the workflow, so generation
+# otherwise happens only as a side effect of installing a different
+# kernel than the base image's -- and when the updates kernel and
+# the base kernel coincide, the base image's pre-generated initramfs
+# is carried through untouched, with the base image's configuration.
+# That silently defeated image-level early-boot configuration on
+# BrOS (the plymouth theme of BrOS PR #20: the deployed initramfs
+# still selected the base default, verified with lsinitrd
+# 2026-11-01). Regenerate explicitly, for the one kernel the image
+# ships (${KERNEL}, determined and purged down to a single kernel
+# in the akmods block above), after every other change to the image
+# contents has landed. set -e makes a dracut failure fail the build.
+#
+# The arguments mirror the ones recorded in Fedora's own working
+# initramfs (read with lsinitrd): --reproducible --no-hostonly
+# --add 'ostree'. The --add is load-bearing, not decoration: the
+# ostree dracut module is opt-in -- the check() in
+# /usr/lib/dracut/modules.d/50ostree/module-setup.sh returns 255
+# ("never include by default") when systemd and
+# /usr/lib/ostree/ostree-prepare-root are present, so a bare
+# "dracut -vf" produces an initramfs with no ostree-prepare-root,
+# which cannot assemble the deployment root and drops to the
+# emergency console -- exactly what a BrOS image did in
+# 2026-11 (BrOS PR #22, reverted by PR #23). The kernel itself
+# stays the Fedora-signed one; in the shim/GRUB boot flow the
+# initramfs is not a signed object (only a UKI bundles it under a
+# signature), so regenerating it has no Secure Boot interaction.
+#
+# zstd alignment: the partial dnf transactions above can leave
+# the zstd binary and libzstd at different versions in the IoT
+# base, which dracut's default zstd compression then refuses
+# ("incorrect library version", seen on the first PrOS builds
+# 2026-12-31, worked around then with gzip). Align the pair and
+# keep the default compression; no `|| true` -- if alignment
+# fails, the build should fail here, loudly, not ship a
+# differently-compressed initramfs by accident.
+dnf upgrade -y zstd libzstd
+dracut --reproducible --no-hostonly --add 'ostree' -vf "/usr/lib/modules/${KERNEL}/initramfs.img" "${KERNEL}"
 
 # Remove build-state files that differ on every build and would
 # invalidate layers containing them.

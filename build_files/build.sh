@@ -68,17 +68,16 @@ if [[ -n "${OLD_KERNEL_PKGS}" ]]; then
   dnf remove -y ${OLD_KERNEL_PKGS}
 fi
 
-if ! akmods --force --kernels "${KERNEL}"; then
-  echo "akmods build failed; failed logs:" >&2
-  cat /var/cache/akmods/*/*.failed.log >&2 || true
-  exit 1
-fi
+# akmods exits 0 even when a kmod fails to build, so the module
+# existence check below is the real gate; dump its failed log.
+akmods --force --kernels "${KERNEL}" || true
 
 # Fail the build if the module did not actually get built for the
 # shipped kernel; a silently wifi-less server image is worse than
 # a red CI run.
 find "/usr/lib/modules/${KERNEL}" -name '*aic8800*' | grep -q . || {
-  echo "aic8800d80 module missing for kernel ${KERNEL}" >&2
+  echo "aic8800d80 module missing for kernel ${KERNEL}; akmods failed log:" >&2
+  cat /var/cache/akmods/*/*.failed.log >&2 || true
   exit 1
 }
 

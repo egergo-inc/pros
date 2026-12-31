@@ -58,6 +58,7 @@ dnf install -y --setopt=tsflags=noscripts \
     make \
     aic8800d80
 
+# shellcheck disable=SC2012 # kernel dir names are version strings
 KERNEL="$(ls -1 /usr/lib/modules | sort -V | tail -1)"
 KVR="${KERNEL%.*}"
 OLD_KERNEL_PKGS="$(rpm -qa kernel kernel-core kernel-modules kernel-modules-extra kernel-modules-core kernel-devel --qf '%{NAME}-%{EVR}.%{ARCH}\n' | grep -v -- "-${KVR}." | sort -u || true)"

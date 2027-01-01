@@ -14,6 +14,7 @@ dnf copr enable -y egergo/mine
 # virtualization GUI: this image is administered over SSH and
 # containers, and interactive tooling belongs in distrobox/toolbox.
 dnf install -y --setopt=tsflags=nodocs \
+    acl \
     age \
     bindfs \
     cockpit-networkmanager \

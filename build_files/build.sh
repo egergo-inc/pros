@@ -126,6 +126,15 @@ dnf clean all
 # branded image if upstream renames things.
 sed -i 's/Fedora Linux/PrOS/g; s/IoT Edition/PrOS/g; s/Fedora IoT/PrOS/g' /usr/lib/os-release
 grep -q 'PrOS' /usr/lib/os-release
+# IoT's os-release VERSION is the bare Fedora release, unlike
+# Kinoite's date-stamped one, so grub entries for successive
+# PrOS deployments are indistinguishable. Stamp the full
+# image version (tag.date-sha) when the build provides it.
+if [[ -n "${IMAGE_VERSION:-}" ]]; then
+    sed -i "s/^VERSION=.*/VERSION=\"${IMAGE_VERSION} (PrOS)\"/" /usr/lib/os-release
+    sed -i "s/^PRETTY_NAME=.*/PRETTY_NAME=\"PrOS ${IMAGE_VERSION} (PrOS)\"/" /usr/lib/os-release
+    grep -q "${IMAGE_VERSION}" /usr/lib/os-release
+fi
 
 ### /usr/local symlink (ostree layout, diverging from IoT base)
 #

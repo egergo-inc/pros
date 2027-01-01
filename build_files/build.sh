@@ -32,6 +32,7 @@ dnf install -y --setopt=tsflags=nodocs \
     rsync \
     smartmontools \
     strace \
+    systemd-container \
     tailscale \
     tcpdump \
     toolbox \

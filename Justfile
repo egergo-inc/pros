@@ -113,7 +113,9 @@ build $target_image=image_name $tag=default_tag:
         LABELS+=("org.opencontainers.image.documentation=https://raw.githubusercontent.com/{{ repo_organization }}/{{ image_name }}/${GIT_SHA}/README.md")
         LABELS+=("org.opencontainers.image.source=https://github.com/{{ repo_organization }}/{{ image_name }}/blob/${GIT_SHA}/Containerfile")
         LABELS+=("org.opencontainers.image.url=https://github.com/{{ repo_organization }}/{{ image_name }}/tree/${GIT_SHA}")
-        LABELS+=("org.opencontainers.image.version={{ tag }}.$(date +%Y%m%d)-${GIT_SHA}")
+        IMAGE_VERSION="{{ tag }}.$(date +%Y%m%d)-${GIT_SHA}"
+        LABELS+=("org.opencontainers.image.version=${IMAGE_VERSION}")
+        BUILD_ARGS+=("--build-arg" "IMAGE_VERSION=${IMAGE_VERSION}")
     fi
 
     # Image metadata. Every entry below is applied both as a config

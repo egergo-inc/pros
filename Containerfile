@@ -9,10 +9,14 @@ COPY system_files /system_files
 
 FROM ${BASE_IMAGE}
 
+# Full image version (tag.date-sha), stamped into os-release
+# by build.sh so grub entries distinguish deployments.
+ARG IMAGE_VERSION=
+
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=cache,dst=/var/cache \
     --mount=type=cache,dst=/var/log \
     --mount=type=tmpfs,dst=/tmp \
-    /ctx/build.sh
+    IMAGE_VERSION="${IMAGE_VERSION}" /ctx/build.sh
 
 RUN bootc container lint

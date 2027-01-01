@@ -16,6 +16,7 @@ dnf copr enable -y egergo/mine
 dnf install -y --setopt=tsflags=nodocs \
     acl \
     age \
+    bind-utils \
     bindfs \
     cockpit-networkmanager \
     cockpit-podman \
@@ -28,6 +29,7 @@ dnf install -y --setopt=tsflags=nodocs \
     git \
     libva-intel-media-driver \
     ncdu \
+    nmap-ncat \
     nfs-utils \
     restic \
     rsync \

@@ -25,6 +25,7 @@ dnf install -y --setopt=tsflags=nodocs \
     cockpit-ws \
     distrobox \
     docker-compose \
+    git \
     libva-intel-media-driver \
     ncdu \
     nfs-utils \

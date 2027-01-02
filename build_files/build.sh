@@ -119,7 +119,11 @@ fi
 # same boundary as SIGNING_SECRET); local/PR builds without
 # the secret produce an unsigned module and say so loudly.
 if [[ -f /run/secrets/mok_key ]]; then
-  install -D -m 0600 /run/secrets/mok_key /etc/pki/akmods/private/private_key.priv
+  # akmods builds as the unprivileged akmods user, so the key must be
+# group-readable by akmods; 0600 root makes sign-file fail with
+# Permission denied (first main build after #26).
+install -D -o root -g akmods -m 0640 /run/secrets/mok_key /etc/pki/akmods/private/private_key.priv
+chgrp akmods /etc/pki/akmods/private && chmod 0750 /etc/pki/akmods/private
   echo "MOK private key provided; akmods will sign the module"
 else
   echo "WARNING: no MOK private key secret; aic8800d80 module will be UNSIGNED and will not load under Secure Boot" >&2

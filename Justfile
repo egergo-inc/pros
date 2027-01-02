@@ -132,6 +132,9 @@ build $target_image=image_name $tag=default_tag:
     # This actually builds the image!
     PODMAN_BUILD_ARGS=("${BUILD_ARGS[@]}" --pull=newer --tag "${target_image}:${tag}" --file Containerfile)
 
+    if [[ -n "${MOK_PRIVATE_KEY:-}" ]]; then
+        PODMAN_BUILD_ARGS+=("--secret" "id=mok_key,env=MOK_PRIVATE_KEY")
+    fi
     podman build "${PODMAN_BUILD_ARGS[@]}" .
 
 # Split the image for smaller updates (New)!

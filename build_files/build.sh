@@ -211,7 +211,11 @@ ln -s ../var/usrlocal /usr/local
 # differently-compressed initramfs by accident.
 dnf upgrade -y zstd libzstd
 dracut --reproducible --no-hostonly --add 'ostree tpm2-tss' -vf "/usr/lib/modules/${KERNEL}/initramfs.img" "${KERNEL}"
-if ! lsinitrd "/usr/lib/modules/${KERNEL}/initramfs.img" | grep -qE 'libtss2|tpm2'; then
+# Dump to a file first: with pipefail, grep -q closing the pipe
+# early SIGPIPEs lsinitrd and the pipeline reports failure even
+# when the pattern matched.
+lsinitrd "/usr/lib/modules/${KERNEL}/initramfs.img" > /tmp/initramfs-contents.txt
+if ! grep -qE 'libtss2|tpm2' /tmp/initramfs-contents.txt; then
   echo "initramfs has no tpm2 support; TPM-sealed LUKS unlock would fail" >&2
   exit 1
 fi

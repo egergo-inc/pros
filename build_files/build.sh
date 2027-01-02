@@ -104,6 +104,27 @@ if [[ -n "${OLD_KERNEL_PKGS}" ]]; then
   dnf remove -y ${OLD_KERNEL_PKGS}
 fi
 
+### MOK signing for the aic8800d80 module (Secure Boot)
+#
+# The module is out-of-tree, so it carries no Fedora signature
+# and the kernel refuses to load it with Secure Boot enabled --
+# and potato's only network is this wifi. Sign it with a PrOS
+# Machine Owner Key: the public cert ships in the image at
+# /etc/pki/akmods/certs/public_key.der (enrolled once per
+# machine with mokutil --import, confirmed in MokManager), and
+# akmods signs with the matching private key when it is
+# provided as a build secret. The private key must never be
+# committed or baked into the image: CI passes it from the
+# `signing` environment secret MOK_PRIVATE_KEY (main only,
+# same boundary as SIGNING_SECRET); local/PR builds without
+# the secret produce an unsigned module and say so loudly.
+if [[ -f /run/secrets/mok_key ]]; then
+  install -D -m 0600 /run/secrets/mok_key /etc/pki/akmods/private/private_key.priv
+  echo "MOK private key provided; akmods will sign the module"
+else
+  echo "WARNING: no MOK private key secret; aic8800d80 module will be UNSIGNED and will not load under Secure Boot" >&2
+fi
+
 akmods --force --kernels "${KERNEL}"
 
 # Fail the build if the module did not actually get built for
@@ -117,6 +138,19 @@ if ! find "/usr/lib/modules/${KERNEL}" -name '*aic8800*.ko*' | grep -q .; then
   exit 1
 fi
 find "/usr/lib/modules/${KERNEL}" -name '*aic8800*.ko*'
+
+# If we signed, prove it: a silently unsigned module is a
+# wifi-less server the first time Secure Boot is enabled.
+if [[ -f /run/secrets/mok_key ]]; then
+  SIGNER="$(find "/usr/lib/modules/${KERNEL}" -name '*aic8800*.ko*' -exec modinfo -F signer {} \; | head -1)"
+  if [[ -z "${SIGNER}" ]]; then
+    echo "aic8800d80 module is unsigned despite MOK key being provided" >&2
+    exit 1
+  fi
+  echo "aic8800d80 module signed by: ${SIGNER}"
+  # The private key must not survive into the image.
+  rm -f /etc/pki/akmods/private/private_key.priv
+fi
 
 dnf remove -y "kernel-devel-${KERNEL}" gcc make
 dnf clean all

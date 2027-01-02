@@ -14,6 +14,7 @@ FROM ${BASE_IMAGE}
 ARG IMAGE_VERSION=
 
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=secret,id=mok_key,required=false \
     --mount=type=cache,dst=/var/cache \
     --mount=type=cache,dst=/var/log \
     --mount=type=tmpfs,dst=/tmp \

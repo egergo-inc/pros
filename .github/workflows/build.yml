@@ -125,6 +125,11 @@ jobs:
 
       - name: Build Image
         if: success() && (github.event_name != 'schedule' || steps.check.outputs.changed == 'true')
+        env:
+          # Only populated on main, where the job binds to the
+          # signing environment; empty on PR builds, which then
+          # produce an unsigned module (build.sh warns loudly).
+          MOK_PRIVATE_KEY: ${{ secrets.MOK_PRIVATE_KEY }}
         run: just build "${IMAGE_NAME}" "${DEFAULT_TAG}"
 
       - name: Rechunk with Chunkah

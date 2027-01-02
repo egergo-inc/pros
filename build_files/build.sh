@@ -226,6 +226,15 @@ ln -s ../var/usrlocal /usr/local
 # initramfs is not a signed object (only a UKI bundles it under a
 # signature), so regenerating it has no Secure Boot interaction.
 #
+# tpm2-tss is added explicitly for TPM2-sealed LUKS unlock
+# (systemd-cryptsetup in the initramfs talking to /dev/tpmrm0).
+# The module ships in the base image (73tpm2-tss, from the
+# tpm2-tss package) but, like ostree, is not guaranteed to be
+# pulled in by default; without it a TPM-sealed root volume
+# cannot unlock unattended and boot stops at a passphrase
+# prompt. Verified after generation below: fail the build if
+# the TPM2 libraries did not make it into the initramfs.
+#
 # zstd alignment: the partial dnf transactions above can leave
 # the zstd binary and libzstd at different versions in the IoT
 # base, which dracut's default zstd compression then refuses
@@ -235,7 +244,15 @@ ln -s ../var/usrlocal /usr/local
 # fails, the build should fail here, loudly, not ship a
 # differently-compressed initramfs by accident.
 dnf upgrade -y zstd libzstd
-dracut --reproducible --no-hostonly --add 'ostree' -vf "/usr/lib/modules/${KERNEL}/initramfs.img" "${KERNEL}"
+dracut --reproducible --no-hostonly --add 'ostree tpm2-tss' -vf "/usr/lib/modules/${KERNEL}/initramfs.img" "${KERNEL}"
+# Dump to a file first: with pipefail, grep -q closing the pipe
+# early SIGPIPEs lsinitrd and the pipeline reports failure even
+# when the pattern matched.
+lsinitrd "/usr/lib/modules/${KERNEL}/initramfs.img" > /tmp/initramfs-contents.txt
+if ! grep -qE 'libtss2|tpm2' /tmp/initramfs-contents.txt; then
+  echo "initramfs has no tpm2 support; TPM-sealed LUKS unlock would fail" >&2
+  exit 1
+fi
 
 # Remove build-state files that differ on every build and would
 # invalidate layers containing them.

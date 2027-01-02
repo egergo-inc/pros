@@ -1,0 +1,68 @@
+---
+name: Build installer ISO
+# Manual only: builds an Anaconda installer ISO with the published
+# PrOS image embedded as payload, for writing to a pendrive.
+# Mirrors `just build-iso` (disk_config/iso.toml, btrfs rootfs)
+# but pulls the published image instead of building locally, and
+# drops the recipe's -it, which has no tty on a runner.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published PrOS image tag to embed
+        default: '45'
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  build_iso:
+    name: Build installer ISO
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull published PrOS image into rootful storage
+        run: |
+          set -euo pipefail
+          sudo podman pull "ghcr.io/egergo-inc/pros:${{ inputs.tag }}"
+          sudo podman image inspect "ghcr.io/egergo-inc/pros:${{ inputs.tag }}" \
+            --format '{{.Digest}} {{index .Config.Labels "org.opencontainers.image.version"}}'
+
+      - name: Build installer ISO with bootc-image-builder
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          sudo podman run --rm --privileged --pull=newer --net=host \
+            --security-opt label=type:unconfined_t \
+            -v "$PWD/disk_config/iso.toml:/config.toml:ro" \
+            -v "$PWD/output:/output" \
+            -v /var/lib/containers/storage:/var/lib/containers/storage \
+            quay.io/centos-bootc/bootc-image-builder:latest \
+            --type anaconda-iso \
+            --use-librepo=True \
+            --rootfs=btrfs \
+            "ghcr.io/egergo-inc/pros:${{ inputs.tag }}"
+          sudo chown -R "$USER:$USER" output
+          ls -lh output/bootiso/install.iso
+          sha256sum output/bootiso/install.iso | tee output/bootiso/install.iso.sha256
+
+      - name: Upload ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pros-installer-iso-${{ inputs.tag }}
+          path: |
+            output/bootiso/install.iso
+            output/bootiso/install.iso.sha256
+          retention-days: 7
+          compression-level: 0
